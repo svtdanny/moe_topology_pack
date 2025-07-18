@@ -10,6 +10,6 @@ topology_type: "dragonfly"
 # topology_type: "fat_tree_2_level"
 num_nodes_per_leaf: 1
 num_gpus_per_server: 1
-# train_activations_stats_path: None # if None, it will be ignored
-train_activations_stats_path: "get_deepseek_stats/16b_1000/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
-test_activations_path: "get_deepseek_stats/16b_1000/deepseek_ai_deepseek_moe_16b_chat_raw_routing_data.pt"
+train_per_layer_stats_path: "get_deepseek_stats/16b_1000/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt" # comment to ignore
+test_activations_path: "get_deepseek_stats/16b_200/deepseek_ai_deepseek_moe_16b_chat_raw_routing_data.pt"
+# test_activations_path: "get_deepseek_stats/16b_1000/deepseek_ai_deepseek_moe_16b_chat_raw_routing_data.pt"

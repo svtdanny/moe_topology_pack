@@ -272,7 +272,7 @@ async def evaluate_impl(config_path: str, program_path: str) -> EvaluationResult
     NUM_NODES_PER_LEAF = config['num_nodes_per_leaf']
     NUM_GPUS_PER_SERVER = config['num_gpus_per_server']
     TEST_ACTIVATIONS = config.get('test_activations_path', None)
-    TRAIN_ACTIVATIONS_STATS_PATH = config.get('train_activations_stats_path', None)
+    TRAIN_PER_LAYER_STATS_PATH = config.get('train_per_layer_stats_path', None)
     
     # Target: minimize communication hops (lower is better)
     TARGET_HOPS = 1000000
@@ -288,8 +288,8 @@ async def evaluate_impl(config_path: str, program_path: str) -> EvaluationResult
         neighbor_info = None
         
         STATS_ARG_LINE_SERIALIZED = ""
-        if TRAIN_ACTIVATIONS_STATS_PATH is not None and TRAIN_ACTIVATIONS_STATS_PATH != "None":
-            PER_LAYER_STATS = torch.load(TRAIN_ACTIVATIONS_STATS_PATH)
+        if TRAIN_PER_LAYER_STATS_PATH is not None and TRAIN_PER_LAYER_STATS_PATH != "None":
+            PER_LAYER_STATS = torch.load(TRAIN_PER_LAYER_STATS_PATH)
             STATS_ARG_LINE_SERIALIZED = f"per_layer_stats=np.array({PER_LAYER_STATS.tolist()}),"
         
         # Create a temporary file to execute the program
