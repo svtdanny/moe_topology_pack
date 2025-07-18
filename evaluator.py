@@ -448,7 +448,7 @@ except Exception as e:
                     if dataset is not None:
                         # eval_result.metrics["all_hops"] = all_hops
                         eval_result.metrics["dataset_summary"] = {
-                            "dataset_type": "DeterministicActivations" if valid else "None",
+                            "dataset_type": dataset.__class__.__name__ if valid else "None",
                             "num_forward_passes": len(dataset) if valid else 0,
                             "mean_hops": float(mean_hops) if valid else 0.0,
                             "hops_std": float(np.std(all_hops)) if valid and all_hops else 0.0,
