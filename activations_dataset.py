@@ -46,7 +46,8 @@ class ActivationDataset(ABC):
     
     def __iter__(self):
         """Allow iteration over all forward passes."""
-        for request_id in range(self.num_requests):
+        iterator_size = len(self)
+        for request_id in range(iterator_size):
             yield self.get_activations(request_id)
     
     def __len__(self):
@@ -183,12 +184,12 @@ class DeepSeekBasedActivations(ActivationDataset):
     Activation dataset that replays exact DeepSeek forward passes from collected routing data.
     """
     
-    def __init__(self, path, num_requests: int, experts_per_request: int = 6):
+    def __init__(self, path, num_requests: int = int(2e9), experts_per_request: int = 6):
         """
         Initialize DeepSeek-based forward passes.
         
         Args:
-            num_requests: Number of forward passes to generate
+            num_requests: Number of forward passes to generate, default is 2e9 to take all the data
             experts_per_request: Number of experts per MoE layer (top-k)
         """
         self.experts_per_request = experts_per_request

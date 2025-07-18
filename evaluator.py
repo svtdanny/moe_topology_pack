@@ -19,6 +19,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Dict, List, Tuple, Any, Optional, Set
 from pathlib import Path
+import yaml
+import argparse
+import torch
 
 from openevolve.evaluation_result import EvaluationResult
 
@@ -240,31 +243,36 @@ def calculate_dataset_mean_hops(expert_placements, layer_placements,
     mean_hops = np.mean(all_hops) if all_hops else 0.0
     return mean_hops, all_hops
 
-def evaluate(program_path: str) -> EvaluationResult:
+def evaluate(config_path: str, program_path: str) -> EvaluationResult:
     """
     Evaluate the MoE placement program
     """
-    res = asyncio.run(evaluate_impl(program_path))
+    res = asyncio.run(evaluate_impl(config_path, program_path))
     if res.metrics['validity'] == 0.0:
         return res.artifacts
     else:
         return res.metrics
 
 
-async def evaluate_impl(program_path: str) -> EvaluationResult:
+async def evaluate_impl(config_path: str, program_path: str) -> EvaluationResult:
     """
     Evaluate the MoE placement program
     """
+    with open(config_path, "r") as f:
+        config = yaml.safe_load(f)
+    
     # Target parameters for evaluation
-    NUM_LAYERS = 27*2
-    EXPERTS_PER_LAYER = 64
-    NUM_SERVERS = 64
-    MAX_EXPERTS_PER_SERVER = 64
-    MAX_LAYERS_PER_SERVER = 4
-    MAX_LAYER_EXPERTS_PER_SERVER = 1
-    TOPOLOGY_TYPE = "dragonfly"
-    NUM_NODES_PER_LEAF = 1
-    NUM_GPUS_PER_SERVER = 1
+    NUM_LAYERS = 2 * config['num_layers']
+    EXPERTS_PER_LAYER = config['num_experts']
+    NUM_SERVERS = config['num_servers']
+    MAX_EXPERTS_PER_SERVER = config['max_experts_per_server']
+    MAX_LAYERS_PER_SERVER = config['max_layers_per_server']
+    MAX_LAYER_EXPERTS_PER_SERVER = config['max_layer_experts_per_server']
+    TOPOLOGY_TYPE = config['topology_type']
+    NUM_NODES_PER_LEAF = config['num_nodes_per_leaf']
+    NUM_GPUS_PER_SERVER = config['num_gpus_per_server']
+    TEST_ACTIVATIONS = config.get('test_activations_path', None)
+    TRAIN_ACTIVATIONS_STATS_PATH = config.get('train_activations_stats_path', None)
     
     # Target: minimize communication hops (lower is better)
     TARGET_HOPS = 1000000
@@ -278,6 +286,11 @@ async def evaluate_impl(program_path: str) -> EvaluationResult:
             distance_matrix = populate_matrix_dists(distance_matrix, NUM_GPUS_PER_SERVER, NUM_NODES_PER_LEAF)
         
         neighbor_info = None
+        
+        STATS_ARG_LINE_SERIALIZED = ""
+        if TRAIN_ACTIVATIONS_STATS_PATH is not None and TRAIN_ACTIVATIONS_STATS_PATH != "None":
+            PER_LAYER_STATS = torch.load(TRAIN_ACTIVATIONS_STATS_PATH)
+            STATS_ARG_LINE_SERIALIZED = f"per_layer_stats=np.array({PER_LAYER_STATS.tolist()}),"
         
         # Create a temporary file to execute the program
         with tempfile.NamedTemporaryFile(suffix=".py", delete=False) as temp_file:
@@ -306,6 +319,7 @@ try:
     results = program.construct_moe_placement(
         distance_matrix=distance_matrix,
         neighbor_info=neighbor_info,
+        {STATS_ARG_LINE_SERIALIZED}
         num_layers={NUM_LAYERS},
         experts_per_layer={EXPERTS_PER_LAYER},
         max_experts_per_server={MAX_EXPERTS_PER_SERVER},
@@ -376,18 +390,14 @@ except Exception as e:
                         dataset = None
                         if USE_DATASET:
                             # Create a standard deterministic dataset for evaluation
-                            # dataset = DeterministicActivations(
-                            #     num_requests=100, num_layers=NUM_LAYERS, 
-                            #     experts_per_layer=EXPERTS_PER_LAYER, experts_per_request=4)
-                            # dataset = NoisyDeterministicActivations(
-                            #     num_requests=10, num_layers=NUM_LAYERS,
-                            #     experts_per_layer=EXPERTS_PER_LAYER, experts_per_request=4,
-                            #     noise_probability=0.2)
-                            dataset = DeepSeekBasedActivations(
-                                # path="get_deepseek_stats/16b_200/deepseek_ai_deepseek_moe_16b_chat_raw_routing_data.pt",
-                                path="get_deepseek_stats/16b_1000/deepseek_ai_deepseek_moe_16b_chat_raw_routing_data.pt",
-                                num_requests=1000
-                            )
+                            if TEST_ACTIVATIONS is None:
+                                dataset = DeterministicActivations(
+                                    num_requests=100, num_layers=NUM_LAYERS, 
+                                    experts_per_layer=EXPERTS_PER_LAYER, experts_per_request=4)
+                            else:
+                                dataset = DeepSeekBasedActivations(
+                                    path=TEST_ACTIVATIONS
+                                )
                             
                             # Calculate mean hops across all forward passes in the dataset
                             mean_hops, all_hops = calculate_dataset_mean_hops(
@@ -549,17 +559,14 @@ def test_dataset_evaluation():
 
 if __name__ == "__main__":
     import sys
-    if len(sys.argv) > 1:
-        if sys.argv[1] == "--test":
-            test_dataset_evaluation()
-        else:
-            result = evaluate(sys.argv[1])
-            print(result)
-            # print(f"Score: {result.metrics['score']:.4f}")
-            # print(f"Valid: {result.metrics['validity']:.4f}")
-            # print(f"Total Hops: {result.metrics['total_hops']:.0f}")
-            # print(f"Efficiency Ratio: {result.metrics['efficiency_ratio']:.4f}")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config_path", type=str, required=False, default="configs/default.yaml")
+    parser.add_argument("--program_path", type=str, required=False, default="programs/initial_program_simple.py")
+    parser.add_argument("--test", action="store_true")
+    args = parser.parse_args()
+    
+    if args.test:
+        test_dataset_evaluation()
     else:
-        print("Usage:")
-        print("  python evaluator.py <program_path>  # Evaluate a program")
-        print("  python evaluator.py --test          # Test dataset functionality")
+        result = evaluate(args.config_path, args.program_path)
+        print(result)

@@ -59,6 +59,7 @@ def _place_attention_layers(num_servers: int, num_layers: int, group_size: int =
 def construct_moe_placement(
     distance_matrix: np.ndarray,
     neighbor_info: Dict[int, List[int]],
+    per_layer_stats,
     *,
     num_layers: int = 32,
     experts_per_layer: int = 32,
@@ -80,7 +81,7 @@ def construct_moe_placement(
     STATS_PATH = "/home/jovyan/sivtsov/openevolve/examples/moe_pack_repo/get_deepseek_stats/16b_1000/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
     
         
-    PER_LAYER_STATS = torch.load(STATS_PATH)
+    PER_LAYER_STATS = per_layer_stats
 
     num_servers: int = distance_matrix.shape[0]
 
