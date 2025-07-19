@@ -4,7 +4,7 @@ import numpy as np
 from tqdm import tqdm
 import copy
 import random
-
+import argparse
 
 def cut_n_layers_from_raw_routing_data(raw_routing_data, num_layers):
     layers_to_stay = list(set([el['layer_idx'] for el in raw_routing_data]))
@@ -133,13 +133,20 @@ def calculate_matrix_stats(raw_routing_data):
     return stats_matrix
 
 if __name__ == "__main__":
-    activation_matrix_path = "16b_200/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
-    raw_routing_data_path = "16b_200/deepseek_ai_deepseek_moe_16b_chat_raw_routing_data.pt"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--raw_routing_data_path", type=str, default="16b_200/deepseek_ai_deepseek_moe_16b_chat_raw_routing_data.pt")
+    parser.add_argument("--activation_matrix_path", type=str, default="16b_200/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt")
+    parser.add_argument("--target_layers", type=int, default=64)
+    parser.add_argument("--target_experts", type=int, default=128)
+    args = parser.parse_args()
+    
+    activation_matrix_path = args.activation_matrix_path
+    raw_routing_data_path = args.raw_routing_data_path
     
     prefix_output_dir = "scaled_stats"
     
-    target_layers = 64
-    target_experts = 128
+    target_layers = args.target_layers
+    target_experts = args.target_experts
     
 
     raw_routing_data = torch.load(raw_routing_data_path)
@@ -155,5 +162,5 @@ if __name__ == "__main__":
     output_dir = prefix_output_dir + f"_l{target_layers}_e{target_experts}"
     os.makedirs(output_dir, exist_ok=True)
     
-    torch.save(upscaled_stats, output_dir + "/matrix.pt")
+    torch.save(upscaled_stats, output_dir + "/stats_matrix.pt")
     torch.save(upscaled_experts, output_dir + "/raw_routing_data.pt")
