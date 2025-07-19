@@ -8,6 +8,7 @@ from typing import Dict, List, Optional, Tuple
 from tqdm import tqdm
 import sys
 import os
+import argparse
 
 # Global storage for expert routing data
 EXPERT_ROUTING_DATA = []
@@ -438,12 +439,20 @@ def save_statistics(stats: Dict, model_id: str):
         print(f"Raw routing data saved to: {routing_data_filename}")
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model_id", type=str, default="deepseek-ai/deepseek-moe-16b-chat")
+    parser.add_argument("--dataset_name", type=str, default="OpenAssistant/oasst1")
+    parser.add_argument("--num_samples", type=int, default=200)
+    parser.add_argument("--max_length", type=int, default=512)
+    parser.add_argument("--batch_size", type=int, default=1)
+    args = parser.parse_args()
+    
     # Configuration
-    MODEL_ID = "deepseek-ai/deepseek-moe-16b-chat"
-    DATASET_NAME = "OpenAssistant/oasst1"
-    NUM_SAMPLES = 200
-    MAX_LENGTH = 512
-    BATCH_SIZE = 1
+    MODEL_ID = args.model_id
+    DATASET_NAME = args.dataset_name
+    NUM_SAMPLES = args.num_samples
+    MAX_LENGTH = args.max_length
+    BATCH_SIZE = args.batch_size
     
     print("DeepSeek MoE Expert Statistics Collection")
     print("-" * 50)
