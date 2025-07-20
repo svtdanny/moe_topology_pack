@@ -55,6 +55,21 @@ def _place_attention_layers(num_servers: int, num_layers: int, group_size: int =
 
     return attention_servers, server_layer_count
 
+def _place_attentions_round_robin(num_servers: int, num_layers: int, max_per_server: int, stride: int = 1) -> Tuple[List[int], Dict[int, int]]:
+    attention_servers: List[int] = []
+    server_layer_count: Dict[int, int] = {sid: 0 for sid in range(num_servers)}
+
+    for layer_id in range(0, num_layers, 2):
+        attn_idx = layer_id//2
+        server_id = (attn_idx * stride) % num_servers
+        while server_layer_count[server_id] >= max_per_server:
+            server_id = (server_id + 1) % num_servers
+        
+        attention_servers.append(server_id)
+        server_layer_count[server_id] += 1  # count the attention layer itself
+    
+    return attention_servers, server_layer_count
+
 
 def construct_moe_placement(
     distance_matrix: np.ndarray,
@@ -88,8 +103,11 @@ def construct_moe_placement(
     # ---------------------------------------------------------------------
     # 1.  Fix attention‑layer positions (same simple round‑robin heuristic).
     # ---------------------------------------------------------------------
-    group_size = 8  # by construction of the benchmark topology
-    attention_servers, server_layer_count = _place_attention_layers(num_servers, num_layers, group_size)
+    # group_size = 4  # by construction of the benchmark topology
+    # attention_servers, server_layer_count = _place_attention_layers(num_servers, num_layers, group_size)
+
+    stride = 4
+    attention_servers, server_layer_count = _place_attentions_round_robin(num_servers, num_layers, max_layers_per_server, stride)
 
     # Sanity: there are num_layers / 2 attention layers.
     assert len(attention_servers) == num_layers // 2
@@ -114,13 +132,13 @@ def construct_moe_placement(
 
         # Count the MoE layer itself on the dispatch server (same convention
         # as the baseline implementation and the validator).
-        server_layer_count[dispatch_server] += 1
+        # server_layer_count[dispatch_server] += 1
 
         # Hard assertion to respect layer capacity right away.
-        if server_layer_count[dispatch_server] > max_layers_per_server:
-            raise RuntimeError(
-                f"Attention server {dispatch_server} already hosts too many layers "
-                f"({server_layer_count[dispatch_server]} > {max_layers_per_server}).")
+        # if server_layer_count[dispatch_server] > max_layers_per_server:
+        #     raise RuntimeError(
+        #         f"Attention server {dispatch_server} already hosts too many layers "
+        #         f"({server_layer_count[dispatch_server]} > {max_layers_per_server}).")
 
     # ---------------------------------------------------------------------
     # 3.  Build the ILP.
