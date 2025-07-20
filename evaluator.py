@@ -175,6 +175,7 @@ def calculate_dataset_mean_hops(expert_placements, layer_placements,
         Tuple of (mean_hops, all_hops_list)
     """
     all_hops = []
+    total_tokens_processed = 0
     
     # Create lookup dictionary for faster access
     layer_lookup = {layer['layer_id']: layer for layer in layer_placements}
@@ -238,8 +239,9 @@ def calculate_dataset_mean_hops(expert_placements, layer_placements,
                 
                 current_server = collect_server
         
-        all_hops.append(total_hops)
-    
+        tokens_in_batch = (len(layer_info['activated_experts']) // layer_info["top_k"])
+        all_hops.append(total_hops / tokens_in_batch) # per token hops
+
     mean_hops = np.mean(all_hops) if all_hops else 0.0
     return mean_hops, all_hops
 
@@ -352,7 +354,7 @@ except Exception as e:
 
             try:
                 stdout, stderr = await asyncio.wait_for(
-                    process.communicate(), timeout=30.0
+                    process.communicate(), timeout=10000.0
                 )
 
                 # Load the results
@@ -362,6 +364,7 @@ except Exception as e:
 
                     # Check if an error was returned
                     if "error" in results:
+                        
                         return EvaluationResult(
                             metrics={
                                 "combined_score": 0.0,
@@ -450,8 +453,8 @@ except Exception as e:
                         eval_result.metrics["dataset_summary"] = {
                             "dataset_type": dataset.__class__.__name__ if valid else "None",
                             "num_forward_passes": len(dataset) if valid else 0,
-                            "mean_hops": float(mean_hops) if valid else 0.0,
                             "hops_std": float(np.std(all_hops)) if valid and all_hops else 0.0,
+                            "mean_hops": float(mean_hops) if valid else 0.0,
                             "min_hops": float(min(all_hops)) if valid and all_hops else 0.0,
                             "max_hops": float(max(all_hops)) if valid and all_hops else 0.0,
                         }

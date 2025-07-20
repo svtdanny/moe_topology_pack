@@ -238,7 +238,8 @@ class DeepSeekBasedActivations(ActivationDataset):
             forward_pass_batch.append({
                 'layer_id': 2*(routing_batch['layer_idx']-1) + 1,
                 'layer_type': 'moe',
-                'activated_experts': routing_batch['topk_indices'].flatten().tolist()
+                'activated_experts': routing_batch['topk_indices'].flatten().tolist(),
+                'top_k': routing_batch['top_k']
             })
             
             # print("LEEEENL", len(forward_pass_batch))
