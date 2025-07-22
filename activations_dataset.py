@@ -214,6 +214,8 @@ class DeepSeekBasedActivations(ActivationDataset):
         
         forward_pass_batch = []
         
+        substitute_start_value = 0 # 1 for 16b, 0 for r1
+        
         next_seq_idx = 0
         
         curr_layer_idx = None
@@ -231,12 +233,12 @@ class DeepSeekBasedActivations(ActivationDataset):
             curr_layer_idx = routing_batch['layer_idx']
                 
             forward_pass_batch.append({
-                'layer_id': 2*(routing_batch['layer_idx']-1),
+                'layer_id': 2*(routing_batch['layer_idx']-substitute_start_value),
                 'layer_type': 'attention',
             })
             
             forward_pass_batch.append({
-                'layer_id': 2*(routing_batch['layer_idx']-1) + 1,
+                'layer_id': 2*(routing_batch['layer_idx']-substitute_start_value) + 1,
                 'layer_type': 'moe',
                 'activated_experts': routing_batch['topk_indices'].flatten().tolist(),
                 'top_k': routing_batch['top_k']

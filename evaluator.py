@@ -348,8 +348,8 @@ except Exception as e:
             # Run the script with timeout
             process = await asyncio.create_subprocess_exec(
                 sys.executable, temp_file_path,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE
+                stdout=None,  # Directly output to user
+                stderr=None   # Directly output to user
             )
 
             try:
