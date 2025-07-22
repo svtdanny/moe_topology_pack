@@ -54,6 +54,20 @@ def _place_attention_layers(num_servers: int, num_layers: int, group_size: int =
 
     return attention_servers, server_layer_count
 
+def _place_attentions_round_robin(num_servers: int, num_layers: int, max_per_server: int, stride: int = 1) -> Tuple[List[int], Dict[int, int]]:
+    attention_servers: List[int] = []
+    server_layer_count: Dict[int, int] = {sid: 0 for sid in range(num_servers)}
+
+    for layer_id in range(0, num_layers, 2):
+        attn_idx = layer_id//2
+        server_id = (attn_idx * stride) % num_servers
+        while server_layer_count[server_id] >= max_per_server:
+            server_id = (server_id + 1) % num_servers
+        
+        attention_servers.append(server_id)
+        server_layer_count[server_id] += 1  # count the attention layer itself
+    
+    return attention_servers, server_layer_count
 
 def construct_moe_placement(
     distance_matrix: np.ndarray,
@@ -73,17 +87,32 @@ def construct_moe_placement(
     """
     if random_seed is not None:
         np.random.seed(random_seed)
+        
+    import torch
+    torch.save(distance_matrix, "distance_matrix_gragonfly_256.pt")
 
     num_servers: int = distance_matrix.shape[0]
 
     # ---------------------------------------------------------------------
     # 1.  Fix attention‑layer positions (same simple round‑robin heuristic).
     # ---------------------------------------------------------------------
-    group_size = 8  # by construction of the benchmark topology
-    attention_servers, server_layer_count = _place_attention_layers(num_servers, num_layers, group_size)
+    group_size = 4  # by construction of the benchmark topology
+    # attention_servers, server_layer_count = _place_attention_layers(num_servers, num_layers, group_size)
+
+    stride = 4
+    attention_servers, server_layer_count = _place_attentions_round_robin(num_servers, num_layers, max_layers_per_server, stride)
 
     # Sanity: there are num_layers / 2 attention layers.
     assert len(attention_servers) == num_layers // 2
+
+
+    print("experts_per_layer:", experts_per_layer)
+    print("num_layers:", num_layers)
+    
+    print("max_experts_per_server:", max_experts_per_server)
+    print("max_layer_experts_per_server:", max_layer_experts_per_server)
+    
+    print("server_layer_count: ", server_layer_count)
 
     # ---------------------------------------------------------------------
     # 2.  Prepare *constants* for the ILP cost function.
@@ -162,12 +191,17 @@ def construct_moe_placement(
                             for expert_id in range(experts_per_layer))
                 <= max_layer_experts_per_server
             )
-
+    
     # ---------------------------------------------------------------------
     # 4.  Solve the ILP.
     # ---------------------------------------------------------------------
     # CBC is the default open‑source backend shipped with PuLP.
-    solver = pulp.PULP_CBC_CMD(msg=False, threads=4, timeLimit=60)
+    solver = pulp.PULP_CBC_CMD(msg=True, 
+                               threads=8, 
+                               timeLimit=1300, 
+                               presolve=True, 
+                               cuts=True
+                               )
     result_status = pb.solve(solver)
 
     if result_status != pulp.LpStatusOptimal:
