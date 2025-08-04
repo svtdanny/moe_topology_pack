@@ -143,19 +143,39 @@ def construct_moe_placement(
     # objective = cvx.sum([cvx.sum(cvx.multiply(y[i], coeffs[i, :, :])) for i in range(num_moe_layers)])
     
     # From MoETuner Paper
-    T_l_avg = per_layer_stats.mean(axis=1)/num_servers
+    # T_l_avg = per_layer_stats.mean(axis=1)/num_servers
+    # y = [cvx.Variable((experts_per_layer, num_servers), boolean=True) for _ in range(num_moe_layers)]
+    # T_c_l = [cvx.multiply(y[i], per_layer_stats[i][:, None]) for i in range(num_moe_layers)]
+    
+    # # objective_l = [cvx.sum(T_c_l[i], (-1)*T_l_avg[i][None, None]) for i in range(num_moe_layers)]
+    # # # objective = cvx.sum_squares(objective_l)
+    # # objective = cvx.sum([cvx.sum(cvx.multiply(objective_l[i], objective_l[i])) for i in range(num_moe_layers)])
+    
+    # # Compute the difference between total load per layer and average load
+    # objective_l = [cvx.sum(T_c_l[i] - T_l_avg[i][None, None]) for i in range(num_moe_layers)]
+    # # Stack the expressions into a single vector and use cvx.sum_squares
+    # objective = cvx.sum_squares(cvx.vstack(objective_l))
+    
+    
     y = [cvx.Variable((experts_per_layer, num_servers), boolean=True) for _ in range(num_moe_layers)]
-    T_c_l = [cvx.multiply(y[i], per_layer_stats[i][:, None]) for i in range(num_moe_layers)]
     
-    # objective_l = [cvx.sum(T_c_l[i], (-1)*T_l_avg[i][None, None]) for i in range(num_moe_layers)]
-    # # objective = cvx.sum_squares(objective_l)
-    # objective = cvx.sum([cvx.sum(cvx.multiply(objective_l[i], objective_l[i])) for i in range(num_moe_layers)])
-    
-    # Compute the difference between total load per layer and average load
-    objective_l = [cvx.sum(T_c_l[i] - T_l_avg[i][None, None]) for i in range(num_moe_layers)]
-    # Stack the expressions into a single vector and use cvx.sum_squares
-    objective = cvx.sum_squares(cvx.vstack(objective_l))
-    
+    # Per-layer, per-server load totals: length == num_servers
+    server_loads = [
+        cvx.sum(cvx.multiply(y[i], per_layer_stats[i][:, None]), axis=0)
+        for i in range(num_moe_layers)
+    ]
+
+    # Constant average load per server for each layer
+    avg_per_server = [
+        float(per_layer_stats[i].sum()) / num_servers
+        for i in range(num_moe_layers)
+    ]
+
+    # Deviations (vector of length num_servers for each layer)
+    devs = [server_loads[i] - avg_per_server[i] for i in range(num_moe_layers)]
+
+    objective = cvx.sum([cvx.norm(d, 1) for d in devs])
+
     constr = []
     for i in range(num_moe_layers):
         constr.append(cvx.sum(y[i], axis=1) == 1)

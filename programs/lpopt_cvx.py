@@ -63,7 +63,7 @@ def _place_attentions_round_robin(num_servers: int, num_layers: int, max_per_ser
 
     for layer_id in range(0, num_layers, 2):
         attn_idx = layer_id//2
-        server_id = (attn_idx * stride) % num_servers
+        server_id = (int(attn_idx * stride)) % num_servers
         while server_layer_count[server_id] >= max_per_server:
             server_id = (server_id + 1) % num_servers
         
@@ -102,7 +102,8 @@ def construct_moe_placement(
     group_size = 4  # by construction of the benchmark topology
     # attention_servers, server_layer_count = _place_attention_layers(num_servers, num_layers, group_size)
 
-    stride = 4
+    # stride = num_servers//(num_layers//2)
+    stride = num_servers/(num_layers//2)
     attention_servers, server_layer_count = _place_attentions_round_robin(num_servers, num_layers, max_layers_per_server, stride)
 
     # Sanity: there are num_layers / 2 attention layers.
