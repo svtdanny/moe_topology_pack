@@ -158,6 +158,25 @@ def calculate_forward_pass_hops(expert_placements, layer_placements, distance_ma
     
     return total_hops
 
+from tempfile import NamedTemporaryFile
+from contextlib import contextmanager
+
+@contextmanager
+def get_file(file_path=None, mode="w+"):
+    """
+    If file_path is given, open that file; otherwise create a NamedTemporaryFile.
+    Yields a file-like object open in the given mode.
+    """
+    if file_path:
+        f = open(file_path, mode)
+        try:
+            yield f
+        finally:
+            f.close()
+    else:
+        # delete=True so the temp file is removed as soon as it's closed
+        with NamedTemporaryFile(mode=mode, delete=True) as tmp:
+            yield tmp
 
 def calculate_dataset_mean_hops(expert_placements, layer_placements, 
                                activation_dataset, distance_matrix, start_server=0):
@@ -245,18 +264,18 @@ def calculate_dataset_mean_hops(expert_placements, layer_placements,
     mean_hops = np.mean(all_hops) if all_hops else 0.0
     return mean_hops, all_hops
 
-def evaluate(config_path: str, program_path: str) -> EvaluationResult:
+def evaluate(config_path: str, program_path: str, save_placement_to_file: str = None) -> EvaluationResult:
     """
     Evaluate the MoE placement program
     """
-    res = asyncio.run(evaluate_impl(config_path, program_path))
+    res = asyncio.run(evaluate_impl(config_path, program_path, save_placement_to_file))
     if res.metrics['validity'] == 0.0:
         return res.artifacts
     else:
         return res.metrics
 
 
-async def evaluate_impl(config_path: str, program_path: str) -> EvaluationResult:
+async def evaluate_impl(config_path: str, program_path: str, save_placement_to_file: str = None) -> EvaluationResult:
     """
     Evaluate the MoE placement program
     """
@@ -283,19 +302,29 @@ async def evaluate_impl(config_path: str, program_path: str) -> EvaluationResult
         start_time = time.time()
         
         # Prepare network topology
-        distance_matrix = prepare_network_topology(NUM_SERVERS, TOPOLOGY_TYPE)
+        NUM_LEAD_SWITCHES = NUM_SERVERS//(NUM_NODES_PER_LEAF*NUM_GPUS_PER_SERVER)
+        distance_matrix = prepare_network_topology(NUM_LEAD_SWITCHES, TOPOLOGY_TYPE)
         if NUM_NODES_PER_LEAF > 1 or NUM_GPUS_PER_SERVER > 1:
             distance_matrix = populate_matrix_dists(distance_matrix, NUM_GPUS_PER_SERVER, NUM_NODES_PER_LEAF)
         
         neighbor_info = None
         
         STATS_ARG_LINE_SERIALIZED = ""
-        if TRAIN_PER_LAYER_STATS_PATH is not None and TRAIN_PER_LAYER_STATS_PATH != "None":
+        if TRAIN_PER_LAYER_STATS_PATH is not None and TRAIN_PER_LAYER_STATS_PATH != "None" and "load_aware" in program_path:
             PER_LAYER_STATS = torch.load(TRAIN_PER_LAYER_STATS_PATH)
             STATS_ARG_LINE_SERIALIZED = f"per_layer_stats=np.array({PER_LAYER_STATS.tolist()}),"
         
         # Create a temporary file to execute the program
+        # with tempfile.NamedTemporaryFile(suffix=".py", delete=False) as temp_file:
+        # with get_file(file_path=save_placement_to_file, mode="w+") as temp_file:
         with tempfile.NamedTemporaryFile(suffix=".py", delete=False) as temp_file:
+            if save_placement_to_file is not None:
+                temp_file_to_use = save_placement_to_file
+                # with open(f"{temp_file_to_use}.results", "w") as f:
+                #     pass
+            else:
+                temp_file_to_use = temp_file.name
+
             # Write a script that imports and runs the MoE placement
             script = f"""
 import sys
@@ -303,6 +332,7 @@ import numpy as np
 import os
 import pickle
 import traceback
+import time
 
 # Add the directory to sys.path
 sys.path.insert(0, os.path.dirname('{program_path}'))
@@ -317,6 +347,8 @@ try:
     distance_matrix = np.array({distance_matrix.tolist()})
     neighbor_info = {neighbor_info}
     
+    start_time = time.time()
+    
     # Run the placement function
     results = program.construct_moe_placement(
         distance_matrix=distance_matrix,
@@ -329,20 +361,24 @@ try:
         max_layer_experts_per_server={MAX_LAYER_EXPERTS_PER_SERVER},
         random_seed=42
     )
+    
+    end_time = time.time()
+    print(f"Time taken for topo {TOPOLOGY_TYPE} program {program_path} seconds: ", end_time - start_time)
 
     # Save results to a file
-    with open('{temp_file.name}.results', 'wb') as f:
+    with open('{temp_file_to_use}.results', 'wb') as f:
         pickle.dump(results, f)
     
 except Exception as e:
+    raise e
     # If an error occurs, save the error instead
-    with open('{temp_file.name}.results', 'wb') as f:
+    with open('{temp_file_to_use}.results', 'wb') as f:
         pickle.dump({{'error': str(e)}}, f)
 """
             temp_file.write(script.encode())
             temp_file_path = temp_file.name
 
-        results_path = f"{temp_file_path}.results"
+        results_path = f"{temp_file_to_use}.results"
 
         try:
             # Run the script with timeout
@@ -354,7 +390,7 @@ except Exception as e:
 
             try:
                 stdout, stderr = await asyncio.wait_for(
-                    process.communicate(), timeout=10000.0
+                    process.communicate(), timeout=1000000.0
                 )
 
                 # Load the results
@@ -399,7 +435,8 @@ except Exception as e:
                                     experts_per_layer=EXPERTS_PER_LAYER, experts_per_request=4)
                             else:
                                 dataset = DeepSeekBasedActivations(
-                                    path=TEST_ACTIVATIONS
+                                    path=TEST_ACTIVATIONS,
+                                    substitute_start_value=1 if "16b" in TEST_ACTIVATIONS else 0
                                 )
                             
                             # Calculate mean hops across all forward passes in the dataset
@@ -489,7 +526,7 @@ except Exception as e:
             # Clean up temporary files
             if os.path.exists(temp_file_path):
                 os.unlink(temp_file_path)
-            if os.path.exists(results_path):
+            if os.path.exists(results_path) and save_placement_to_file is None:
                 os.unlink(results_path)
                 
     except Exception as e:
@@ -562,14 +599,19 @@ def test_dataset_evaluation():
 
 if __name__ == "__main__":
     import sys
+    import json
     parser = argparse.ArgumentParser()
     parser.add_argument("--config_path", type=str, required=False, default="configs/default.yaml")
     parser.add_argument("--program_path", type=str, required=False, default="programs/initial_program_simple.py")
+    parser.add_argument("--save_placement_to_file", type=str, required=False, default=None)
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
+    
+    print(f"Evaluating: {args.config_path=} {args.program_path=} {args.save_placement_to_file=}")
     
     if args.test:
         test_dataset_evaluation()
     else:
-        result = evaluate(args.config_path, args.program_path)
-        print(result)
+        result = evaluate(args.config_path, args.program_path, args.save_placement_to_file)
+        print("=== Output Results ===")
+        print(json.dumps(result))

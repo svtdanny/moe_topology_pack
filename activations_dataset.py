@@ -184,7 +184,7 @@ class DeepSeekBasedActivations(ActivationDataset):
     Activation dataset that replays exact DeepSeek forward passes from collected routing data.
     """
     
-    def __init__(self, path, num_requests: int = int(2e9), experts_per_request: int = 6):
+    def __init__(self, path, substitute_start_value=0, num_requests: int = int(2e9), experts_per_request: int = 6):
         """
         Initialize DeepSeek-based forward passes.
         
@@ -193,6 +193,7 @@ class DeepSeekBasedActivations(ActivationDataset):
             experts_per_request: Number of experts per MoE layer (top-k)
         """
         self.experts_per_request = experts_per_request
+        self.substitute_start_value = substitute_start_value
         self.routing_data = []
         self.path = path
         self._load_routing_data(path)
@@ -214,8 +215,6 @@ class DeepSeekBasedActivations(ActivationDataset):
         
         forward_pass_batch = []
         
-        substitute_start_value = 0 # 1 for 16b, 0 for r1
-        
         next_seq_idx = 0
         
         curr_layer_idx = None
@@ -233,12 +232,12 @@ class DeepSeekBasedActivations(ActivationDataset):
             curr_layer_idx = routing_batch['layer_idx']
                 
             forward_pass_batch.append({
-                'layer_id': 2*(routing_batch['layer_idx']-substitute_start_value),
+                'layer_id': 2*(routing_batch['layer_idx']-self.substitute_start_value),
                 'layer_type': 'attention',
             })
             
             forward_pass_batch.append({
-                'layer_id': 2*(routing_batch['layer_idx']-substitute_start_value) + 1,
+                'layer_id': 2*(routing_batch['layer_idx']-self.substitute_start_value) + 1,
                 'layer_type': 'moe',
                 'activated_experts': routing_batch['topk_indices'].flatten().tolist(),
                 'top_k': routing_batch['top_k']

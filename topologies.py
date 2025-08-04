@@ -1,6 +1,7 @@
 import networkx as nx
 import numpy as np
 from typing import List, Tuple
+import torch
 
 def populate_matrix_dists(dists, num_gpus_per_server, num_nodes_per_leaf):
     """
@@ -10,7 +11,7 @@ def populate_matrix_dists(dists, num_gpus_per_server, num_nodes_per_leaf):
     
     """
     populate = num_gpus_per_server * num_nodes_per_leaf
-    populated = dists.repeat_interleave(populate, dim=0).repeat_interleave(populate, dim=1)
+    populated = torch.tensor(dists).repeat_interleave(populate, dim=0).repeat_interleave(populate, dim=1)
     # populated += 2
     for leaf_area in range(dists.shape[0]):
         populated[
@@ -34,11 +35,11 @@ def prepare_network_topology(num_servers=32, topology_type='dragonfly', return_t
     if topology_type == 'dragonfly':
         topology = DragonFlyGraph(num_servers)
     elif topology_type == 'dragonfly_sparse':
-        topology = DragonFlyGraph(num_servers, num_diameter_links=1)
+        topology = DragonFlyGraph(num_servers, num_diameter_links=0) # , num_diameter_links=1)
     elif topology_type == 'fat_tree':
         topology = FatTreeGraph(num_servers, share_connects_per_spine=1.0)
     elif topology_type == 'fat_tree_2_level':
-        topology = FatTreeGraph(num_servers, share_connects_per_spine=0.125)
+        topology = FatTreeGraph(num_servers, share_connects_per_spine=0.5)
     else:
         raise ValueError(f"Invalid topology type: {topology_type}")
 
@@ -158,7 +159,10 @@ class DragonFlyGraph(TopologyGraph):
             for group1 in range(num_groups):
                 offset = max(1, num_groups//(self.num_diameter_links+1))
                 
-                next_connects = [group1 + offset*i for i in range(1, self.num_diameter_links+1)]
+                if self.num_diameter_links > 0:
+                    next_connects = [group1 + offset*i for i in range(1, self.num_diameter_links+1)]
+                else:
+                    next_connects = []
                 next_connects.append((num_groups + group1 - 1) % num_groups) # prev
                 next_connects.append((group1 + 1) % num_groups) # next
                 next_connects = list(set(next_connects)) # remove duplicates
