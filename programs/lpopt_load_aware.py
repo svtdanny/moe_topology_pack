@@ -91,9 +91,9 @@ def construct_moe_placement(
     if random_seed is not None:
         np.random.seed(random_seed)
         
-    # STATS_PATH = "/home/jovyan/sivtsov/openevolve/examples/moe_packing/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
-    # STATS_PATH = "/home/jovyan/sivtsov/openevolve/examples/moe_pack_repo/get_deepseek_stats/16b_200/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
-    STATS_PATH = "/home/jovyan/sivtsov/openevolve/examples/moe_pack_repo/get_deepseek_stats/16b_1000/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
+    STATS_PATH = "../get_deepseek_stats/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
+    # STATS_PATH = "../get_deepseek_stats/16b_200/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
+    # STATS_PATH = "../get_deepseek_stats/16b_1000/deepseek_ai_deepseek_moe_16b_chat_layer_expert_matrix.pt"
     
         
     PER_LAYER_STATS = per_layer_stats
