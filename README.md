@@ -23,6 +23,11 @@ cd get_deepseek_stats
 python3 vllm_collect_stats_r1.py
 ```
 
+For reproducibility, we attach stats, used for experiments under:
+1. `get_deepseek_stats/16b_1000_0.2` - contains both train and test
+2. `get_deepseek_stats/r1_train_100` - contains only train
+2. `get_deepseek_stats/r1_test_50` - contains only test
+
 ### Scale (Optional)
 
 If you want to simulate custom number of layers or expers per layers,
@@ -79,3 +84,8 @@ python3 evaluator.py
 --program_path programs/lpopt_load_aware.py 
 ```
 
+# Visualization
+
+To visualize our results and attach final plots, we used code from following files:
+1. `paper_prep/draw_stats.ipynb`
+2. `paper_prep/parse_results_recovered.ipynb`
