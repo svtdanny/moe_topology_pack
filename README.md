@@ -1,11 +1,6 @@
-# Supplement for moe pack 
+# Cluster Topology-Driven Placement of Experts Reduces Network Traffic in MoE Inference
 
-Inside this supplement we attach code used to collect stats and run actual experiments.
-
-Also we attach appendix section for our paper under `moe_topology_placement2025_supplement.pdf`
-
-And filled author checklist inder  
-`moe_topology_placement2025_checklist.pdf` 
+Code used to collect stats and run actual experiments, showed in paper.
 
 # Collect activations stats
 
